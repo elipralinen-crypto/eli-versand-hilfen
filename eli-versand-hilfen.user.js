@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ELI Pralinen - Versand-Hilfen in Shopify-Bestellungen
 // @namespace    https://eli-pralinen.de
-// @version      1.9.1
+// @version      1.10.0
 // @description  Versand-Hilfen: Mengenfarben, Zoll-, Kukus-, Notiz-, Gratis-Praline-Balken, Set-Farben, Versandkarton-Empfehlung (Kleinpaket), Hinweisbox in der Bestelluebersicht.
 // @match        https://admin.shopify.com/store/*
 // @run-at       document-idle
@@ -418,14 +418,50 @@
     main.insertBefore(bar, main.firstChild);
   }
 
+  function paintMehrfachBar() {
+    var page = document.querySelector('s-internal-page');
+    var main = page && page.querySelector(':scope > div:not([slot])');
+    if (!main) return;
+    var bar = main.querySelector(':scope > .eli-mehrfach');
+    var tags = leafTexts(section('Tags')).map(function (t) { return t.toLowerCase(); });
+    var nums = [];
+    tags.forEach(function (t) { var m = /^mehrfach-(\d+)$/.exec(t); if (m) nums.push(m[1]); });
+    var ak = tags.indexOf('ak') !== -1 || tags.indexOf('adventskalender') !== -1 || isAkOnly(orderLines(main));
+    if (!nums.length || ak) { if (bar) bar.remove(); return; }
+    var key = nums.join(',');
+    if (bar && bar.dataset.key === key) return;
+    if (bar) bar.remove();
+    bar = document.createElement('div');
+    bar.className = 'eli-mehrfach';
+    bar.dataset.key = key;
+    Object.assign(bar.style, { background: '#7c3aed', color: '#ffffff', fontWeight: '800', fontSize: '20px', lineHeight: '1.3', padding: '14px 22px', borderRadius: '12px', margin: '0 0 16px 0', border: '3px solid #4c1d95' });
+    var head = document.createElement('div');
+    head.appendChild(document.createTextNode('⚠ KUNDE HAT NOCH ' + (nums.length === 1 ? 'EINE WEITERE OFFENE BESTELLUNG' : nums.length + ' WEITERE OFFENE BESTELLUNGEN') + ': '));
+    nums.forEach(function (n, i) {
+      var a = document.createElement('a');
+      a.href = 'https://admin.shopify.com/store/a84622-2/orders?query=' + n;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = '#' + n;
+      Object.assign(a.style, { color: '#fde68a', textDecoration: 'underline', fontWeight: '800' });
+      head.appendChild(a);
+      if (i < nums.length - 1) head.appendChild(document.createTextNode(', '));
+    });
+    var sub = document.createElement('div');
+    sub.textContent = 'Prüfen, ob zusammen verschickt wird (Adventskalender nie zusammenlegen).';
+    Object.assign(sub.style, { fontSize: '15px', fontWeight: '700', marginTop: '4px' });
+    bar.appendChild(head); bar.appendChild(sub);
+    main.insertBefore(bar, main.firstChild);
+  }
+
   function arrangeBars() {
     var page = document.querySelector('s-internal-page');
     var main = page && page.querySelector(':scope > div:not([slot])');
     if (!main) return;
     var nb = main.querySelector(':scope > .eli-note');
     var order = (nb && nb.dataset.stop === '1')
-      ? ['eli-note', 'eli-total', 'eli-karton', 'eli-gift', 'eli-zoll', 'eli-kukus']
-      : ['eli-total', 'eli-karton', 'eli-gift', 'eli-note', 'eli-zoll', 'eli-kukus'];
+      ? ['eli-note', 'eli-total', 'eli-mehrfach', 'eli-karton', 'eli-gift', 'eli-zoll', 'eli-kukus']
+      : ['eli-total', 'eli-mehrfach', 'eli-karton', 'eli-gift', 'eli-note', 'eli-zoll', 'eli-kukus'];
     var desired = order.map(function (c) { return main.querySelector(':scope > .' + c); })
       .filter(Boolean);
     var current = Array.prototype.slice.call(main.children, 0, desired.length);
@@ -487,7 +523,7 @@
 
   function run() {
     if (!isOrderPage()) {
-      document.querySelectorAll('.eli-zoll, .eli-kukus, .eli-total, .eli-note, .eli-size, .eli-gift, .eli-giftrow, .eli-karton').forEach(function (b) { b.remove(); });
+      document.querySelectorAll('.eli-zoll, .eli-kukus, .eli-total, .eli-note, .eli-size, .eli-gift, .eli-giftrow, .eli-karton, .eli-mehrfach').forEach(function (b) { b.remove(); });
       if (isListPage()) paintListInfo();
       else document.querySelectorAll('.eli-list').forEach(function (b) { b.remove(); });
       return;
@@ -501,6 +537,7 @@
     paintSizes();
     paintGiftBanner();
     paintKartonBar();
+    paintMehrfachBar();
     arrangeBars();
   }
 
