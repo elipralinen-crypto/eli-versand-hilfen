@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ELI Pralinen - Versand-Hilfen in Shopify-Bestellungen
 // @namespace    https://eli-pralinen.de
-// @version      1.9.0
+// @version      1.9.1
 // @description  Versand-Hilfen: Mengenfarben, Zoll-, Kukus-, Notiz-, Gratis-Praline-Balken, Set-Farben, Versandkarton-Empfehlung (Kleinpaket), Hinweisbox in der Bestelluebersicht.
 // @match        https://admin.shopify.com/store/*
 // @run-at       document-idle
@@ -185,7 +185,7 @@
 
     var paid = t.total - t.gift;
     var text = '📦 Gesamt: ' + paid + ' Artikel';
-    if (t.gift > 0) text += ' + 1 Gratis-Praline';
+    if (t.gift > 0 && !isAkOnly(orderLines(main))) text += ' + 1 Gratis-Praline';
     if (!bar) {
       bar = document.createElement('div');
       bar.className = 'eli-total';
