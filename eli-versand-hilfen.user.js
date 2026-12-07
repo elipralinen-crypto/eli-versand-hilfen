@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ELI Pralinen - Versand-Hilfen in Shopify-Bestellungen
 // @namespace    https://eli-pralinen.de
-// @version      1.10.0
+// @version      1.10.1
 // @description  Versand-Hilfen: Mengenfarben, Zoll-, Kukus-, Notiz-, Gratis-Praline-Balken, Set-Farben, Versandkarton-Empfehlung (Kleinpaket), Hinweisbox in der Bestelluebersicht.
 // @match        https://admin.shopify.com/store/*
 // @run-at       document-idle
@@ -363,10 +363,13 @@
 
     var lines = orderLines(main).filter(function (l) { return !l.gift && l.qty > 0; });
     var c = { '06': 0, '12': 0, '24': 0, '48': 0 };
+    var gb = 0;
     var known = lines.length > 0;
     lines.forEach(function (l) {
       var m = /^ELI-.+-(06|12|24|48)$/i.exec(l.sku);
-      if (m) c[m[1]] += l.qty; else known = false;
+      if (m) c[m[1]] += l.qty;
+      else if (/^ELI-GESCHENKBOX$/i.test(l.sku)) gb += l.qty;
+      else known = false;
     });
 
     var addr = shippingSection();
@@ -377,7 +380,7 @@
     var tagKlein = tags.some(function (t) { return t === 'kleinpaket' || /^kp\d/.test(t); });
     var tagPaket = tags.some(function (t) { return t === 'paket' || /^p\d/.test(t) || t === 'adventskalender'; });
 
-    var klein = known && !tagPaket && (tagKlein || (country === 'Deutschland' && fitsKlein(c['06'], c['12'], c['24'], c['48'])));
+    var klein = known && !tagPaket && (tagKlein || (!gb && country === 'Deutschland' && fitsKlein(c['06'], c['12'], c['24'], c['48'])));
     if (!klein) { if (bar) bar.remove(); return; }
 
     var num = 4;
@@ -386,9 +389,11 @@
     if (only6 && c['06'] === 1) num = 1;
     else if (only6 && c['06'] === 2) num = 2;
     else if (only12) num = 3;
+    if (gb) num = 4;
 
     var parts = [];
     ['48', '24', '12', '06'].forEach(function (k) { if (c[k]) parts.push(c[k] + '× ' + (k === '06' ? '6' : k) + 'er'); });
+    if (gb) parts.push(gb + '× Geschenkbox');
     var text = '✉ KLEINPAKET: ' + parts.join(' + ') + ' →';
     var key = text + '|' + num;
     if (bar && bar.dataset.key === key) return;
@@ -398,21 +403,21 @@
     bar.className = 'eli-karton';
     bar.dataset.key = key;
     Object.assign(bar.style, {
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px',
-      background: '#334155', color: '#ffffff', padding: '12px 22px', borderRadius: '12px',
-      margin: '0 0 16px 0', border: '3px solid #1e293b'
+      display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px',
+      background: '#334155', color: '#ffffff', padding: '7px 16px', borderRadius: '10px',
+      margin: '0 0 12px 0', border: '2px solid #1e293b'
     });
     var left = document.createElement('span');
     left.textContent = text;
-    Object.assign(left.style, { fontWeight: '800', fontSize: '20px', lineHeight: '1.2' });
+    Object.assign(left.style, { fontWeight: '800', fontSize: '17px', lineHeight: '1.2' });
     var sq = document.createElement('span');
-    Object.assign(sq.style, { display: 'flex', flexDirection: 'column', alignItems: 'center', background: '#ffffff', color: '#0f172a', borderRadius: '10px', padding: '6px 22px', minWidth: '120px', border: '3px solid #0f172a' });
+    Object.assign(sq.style, { display: 'flex', alignItems: 'center', gap: '10px', background: '#ffffff', color: '#0f172a', borderRadius: '8px', padding: '3px 12px', border: '2px solid #0f172a' });
     var lab = document.createElement('span');
-    lab.textContent = 'VERSANDKARTON NR.';
-    Object.assign(lab.style, { fontWeight: '800', fontSize: '11px', letterSpacing: '0.5px' });
+    lab.textContent = 'KP-VERSANDKARTON';
+    Object.assign(lab.style, { fontWeight: '800', fontSize: '12px', letterSpacing: '0.5px' });
     var nn = document.createElement('span');
     nn.textContent = String(num);
-    Object.assign(nn.style, { fontWeight: '800', fontSize: '38px', lineHeight: '1' });
+    Object.assign(nn.style, { fontWeight: '800', fontSize: '28px', lineHeight: '1' });
     sq.appendChild(lab); sq.appendChild(nn);
     bar.appendChild(left); bar.appendChild(sq);
     main.insertBefore(bar, main.firstChild);
@@ -506,17 +511,6 @@
       return row;
     }
     box.appendChild(line('✉ KLEINPAKET', '#0f766e', '#ffffff', 'nur Deutschland, max. 1 kg', '0,0 kg'));
-    var leg = document.createElement('div');
-    Object.assign(leg.style, { display: 'flex', flexWrap: 'wrap', gap: '6px 18px', margin: '0 0 8px 0', padding: '8px 0', borderTop: '1px solid #94a3b8', borderBottom: '1px solid #94a3b8', fontSize: '16px', fontWeight: '700' });
-    [['1', '1× 6er'], ['2', '2× 6er'], ['3', '1× 12er (auch mit Gratis-Praline)'], ['4', 'alles darüber']].forEach(function (x) {
-      var it = document.createElement('span');
-      var n = document.createElement('b');
-      n.textContent = x[0];
-      Object.assign(n.style, { background: '#334155', color: '#ffffff', borderRadius: '6px', padding: '1px 9px', marginRight: '6px', fontWeight: '800' });
-      it.appendChild(n); it.appendChild(document.createTextNode('Versandkarton Nr. ' + x[0] + ' = ' + x[1]));
-      leg.appendChild(it);
-    });
-    box.appendChild(leg);
     box.appendChild(line('📦 PAKET', '#1d4ed8', '#ffffff', 'International und Deutschland über 1 kg', '0,3 kg'));
     content.insertBefore(box, content.firstChild);
   }
