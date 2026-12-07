@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ELI Pralinen - Versand-Hilfen in Shopify-Bestellungen
 // @namespace    https://eli-pralinen.de
-// @version      1.10.1
+// @version      1.10.2
 // @description  Versand-Hilfen: Mengenfarben, Zoll-, Kukus-, Notiz-, Gratis-Praline-Balken, Set-Farben, Versandkarton-Empfehlung (Kleinpaket), Hinweisbox in der Bestelluebersicht.
 // @match        https://admin.shopify.com/store/*
 // @run-at       document-idle
@@ -404,14 +404,14 @@
     bar.dataset.key = key;
     Object.assign(bar.style, {
       display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px',
-      background: '#334155', color: '#ffffff', padding: '7px 16px', borderRadius: '10px',
-      margin: '0 0 12px 0', border: '2px solid #1e293b'
+      background: '#ffffff', color: '#0f172a', padding: '7px 16px', borderRadius: '10px',
+      margin: '0 0 12px 0', border: '3px solid #0f172a'
     });
     var left = document.createElement('span');
     left.textContent = text;
     Object.assign(left.style, { fontWeight: '800', fontSize: '17px', lineHeight: '1.2' });
     var sq = document.createElement('span');
-    Object.assign(sq.style, { display: 'flex', alignItems: 'center', gap: '10px', background: '#ffffff', color: '#0f172a', borderRadius: '8px', padding: '3px 12px', border: '2px solid #0f172a' });
+    Object.assign(sq.style, { display: 'flex', alignItems: 'center', gap: '10px', background: '#0f172a', color: '#ffffff', borderRadius: '8px', padding: '3px 12px', border: '2px solid #0f172a' });
     var lab = document.createElement('span');
     lab.textContent = 'KP-VERSANDKARTON';
     Object.assign(lab.style, { fontWeight: '800', fontSize: '12px', letterSpacing: '0.5px' });
