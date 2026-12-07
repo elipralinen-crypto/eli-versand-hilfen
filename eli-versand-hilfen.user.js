@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ELI Pralinen - Versand-Hilfen in Shopify-Bestellungen
 // @namespace    https://eli-pralinen.de
-// @version      1.10.2
+// @version      1.10.3
 // @description  Versand-Hilfen: Mengenfarben, Zoll-, Kukus-, Notiz-, Gratis-Praline-Balken, Set-Farben, Versandkarton-Empfehlung (Kleinpaket), Hinweisbox in der Bestelluebersicht.
 // @match        https://admin.shopify.com/store/*
 // @run-at       document-idle
@@ -394,7 +394,7 @@
     var parts = [];
     ['48', '24', '12', '06'].forEach(function (k) { if (c[k]) parts.push(c[k] + '× ' + (k === '06' ? '6' : k) + 'er'); });
     if (gb) parts.push(gb + '× Geschenkbox');
-    var text = '✉ KLEINPAKET: ' + parts.join(' + ') + ' →';
+    var text = 'KLEINPAKET: ' + parts.join(' + ') + ' →';
     var key = text + '|' + num;
     if (bar && bar.dataset.key === key) return;
     if (bar) bar.remove();
@@ -408,7 +408,8 @@
       margin: '0 0 12px 0', border: '3px solid #0f172a'
     });
     var left = document.createElement('span');
-    left.textContent = text;
+    left.appendChild(wBadge('#0f172a', '#ffffff'));
+    left.appendChild(document.createTextNode(text));
     Object.assign(left.style, { fontWeight: '800', fontSize: '17px', lineHeight: '1.2' });
     var sq = document.createElement('span');
     Object.assign(sq.style, { display: 'flex', alignItems: 'center', gap: '10px', background: '#0f172a', color: '#ffffff', borderRadius: '8px', padding: '3px 12px', border: '2px solid #0f172a' });
@@ -479,6 +480,12 @@
     return /\/(draft_)?orders\/\d+/.test(location.pathname);
   }
 
+  function wBadge(bg, fg) {
+    var w = document.createElement('span');
+    w.textContent = 'W';
+    Object.assign(w.style, { display: 'inline-block', background: bg, color: fg, fontFamily: 'Arial Black, Arial, sans-serif', fontWeight: '900', fontSize: '1.05em', lineHeight: '1', padding: '2px 7px', borderRadius: '5px', marginRight: '8px', verticalAlign: 'middle' });
+    return w;
+  }
   var DHL_APP_URL = 'https://admin.shopify.com/store/a84622-2/apps/dhl-shipping/a84622-2.myshopify.com/generalSettings';
   function isListPage() { return /\/orders\/?$/.test(location.pathname); }
   function paintListInfo() {
@@ -493,7 +500,7 @@
       var row = document.createElement('div');
       Object.assign(row.style, { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px 14px', margin: '8px 0' });
       var tag = document.createElement('span');
-      tag.textContent = label;
+      if (label.indexOf('W ') === 0) { tag.appendChild(wBadge(fg, bg)); tag.appendChild(document.createTextNode(label.slice(2))); } else tag.textContent = label;
       Object.assign(tag.style, { background: bg, color: fg, fontWeight: '800', padding: '5px 12px', borderRadius: '8px', whiteSpace: 'nowrap' });
       var t = document.createElement('span');
       t.textContent = text;
@@ -510,7 +517,7 @@
       row.appendChild(tag); row.appendChild(t); row.appendChild(w); row.appendChild(link);
       return row;
     }
-    box.appendChild(line('✉ KLEINPAKET', '#0f766e', '#ffffff', 'nur Deutschland, max. 1 kg', '0,0 kg'));
+    box.appendChild(line('W KLEINPAKET', '#0f766e', '#ffffff', 'nur Deutschland, max. 1 kg', '0,0 kg'));
     box.appendChild(line('📦 PAKET', '#1d4ed8', '#ffffff', 'International und Deutschland über 1 kg', '0,3 kg'));
     content.insertBefore(box, content.firstChild);
   }
