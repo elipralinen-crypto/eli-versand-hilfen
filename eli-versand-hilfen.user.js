@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         ELI Pralinen - Versand-Hilfen in Shopify-Bestellungen
 // @namespace    https://eli-pralinen.de
-// @version      1.10.4
-// @description  Versand-Hilfen: Mengenfarben, Zoll-, Kukus-, Notiz-, Gratis-Praline-Balken, Set-Farben, Versandkarton-Empfehlung (Kleinpaket), Hinweisbox in der Bestelluebersicht.
+// @version      1.11.0
+// @description  Versand-Hilfen: Mengenfarben, Zoll-, Kukus-, Notiz-, Gratis-Praline-Balken, Set-Farben, Versandkarton-Empfehlung (Kleinpaket und Paket), Lieferadresse-Name hervorgehoben, Hinweisbox in der Bestelluebersicht.
 // @match        https://admin.shopify.com/store/*
 // @run-at       document-idle
 // @updateURL    https://raw.githubusercontent.com/elipralinen-crypto/eli-versand-hilfen/main/eli-versand-hilfen.user.js
@@ -424,6 +424,170 @@
     main.insertBefore(bar, main.firstChild);
   }
 
+
+  var PK_BOX = { 1: [10, 15, 20], 3: [24, 28, 12], 4: [25, 24, 16], 2: [21, 24, 21], 5: [40, 26, 19] };
+  var PK_ORDER = [1, 3, 4, 2, 5];
+  var PK_SET = { '06': [11.6, 8.5, 4.5], '12': [16.3, 12.5, 4.5], '24': [23.8, 16.2, 4.5], '48': [30.5, 23.8, 4.5] };
+  var PK_GB = [30, 23.1, 3.8];
+  var PK_MARGIN = 3;
+  function pkPerms(d) {
+    var a = d[0], b = d[1], c = d[2];
+    return [[a, b, c], [a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]];
+  }
+  function pkFits(items, box) {
+    var bx = box.map(function (v) { return v - PK_MARGIN; });
+    var keys = [
+      function (d) { return -d[0] * d[1] * d[2]; },
+      function (d) { return -d[0] * d[1]; },
+      function (d) { return -Math.max(d[0], d[1], d[2]); },
+      function (d) { return d[0] * d[1] * d[2]; },
+      function (d) { return -(d[0] + d[1] + d[2]); }
+    ];
+    var E = 1e-9;
+    var oris = [
+      function (o1, o2) { return o1[2] - o2[2]; },
+      function (o1, o2) { return o2[2] - o1[2]; },
+      function (o1, o2) { return (o2[0] - o1[0]) || (o1[2] - o2[2]); },
+      function (o1, o2) { return (o1[0] - o2[0]) || (o1[2] - o2[2]); },
+      function (o1, o2) { return (o2[1] - o1[1]) || (o1[2] - o2[2]); },
+      function (o1, o2) { return (o2[2] - o1[2]) || (o2[0] - o1[0]); }
+    ];
+    for (var k = 0; k < keys.length * oris.length; k++) {
+      var kk = k % keys.length, oi = Math.floor(k / keys.length);
+      var its = items.slice().sort(function (x, y) { return keys[kk](x) - keys[kk](y); });
+      var pts = [[0, 0, 0]];
+      var placed = [];
+      var ok = true;
+      for (var i = 0; i < its.length && ok; i++) {
+        var done = false;
+        var sp = pts.slice().sort(function (p, q) { return (p[2] - q[2]) || (p[1] - q[1]) || (p[0] - q[0]); });
+        for (var a = 0; a < sp.length && !done; a++) {
+          var p = sp[a];
+          var os = pkPerms(its[i]).sort(oris[oi]);
+          for (var b = 0; b < os.length; b++) {
+            var o = os[b];
+            if (p[0] + o[0] > bx[0] + E || p[1] + o[1] > bx[1] + E || p[2] + o[2] > bx[2] + E) continue;
+            var hit = placed.some(function (q) {
+              return p[0] < q[0] + q[3] - E && p[0] + o[0] > q[0] + E &&
+                     p[1] < q[1] + q[4] - E && p[1] + o[1] > q[1] + E &&
+                     p[2] < q[2] + q[5] - E && p[2] + o[2] > q[2] + E;
+            });
+            if (hit) continue;
+            placed.push([p[0], p[1], p[2], o[0], o[1], o[2]]);
+            pts.push([p[0] + o[0], p[1], p[2]], [p[0], p[1] + o[1], p[2]], [p[0], p[1], p[2] + o[2]]);
+            done = true;
+            break;
+          }
+        }
+        if (!done) ok = false;
+      }
+      if (ok) return true;
+    }
+    return false;
+  }
+  function paketBox(items) {
+    if (items.length === 1 && items[0].size !== 'gb') {
+      var eff = items[0].size;
+      if (items[0].frucht) eff = eff === '06' ? '12' : eff === '12' ? '24' : '48';
+      if (eff === '06' || eff === '12') return 1;
+    }
+    var dims = items.map(function (it) { return it.size === 'gb' ? PK_GB : PK_SET[it.size]; });
+    for (var i = 1; i < PK_ORDER.length; i++) {
+      var n = PK_ORDER[i];
+      if (pkFits(dims, PK_BOX[n])) return n;
+    }
+    return 'EXTRA';
+  }
+
+  function paintPaketBar() {
+    var page = document.querySelector('s-internal-page');
+    var main = page && page.querySelector(':scope > div:not([slot])');
+    if (!main) return;
+    var bar = main.querySelector(':scope > .eli-pkarton');
+    var lines = orderLines(main).filter(function (l) { return !l.gift && l.qty > 0; });
+    var c = { '06': 0, '12': 0, '24': 0, '48': 0 };
+    var gb = 0;
+    var items = [];
+    var known = lines.length > 0;
+    lines.forEach(function (l) {
+      var m = /^ELI-(.+)-(06|12|24|48)$/i.exec(l.sku);
+      if (m) {
+        c[m[2]] += l.qty;
+        for (var i = 0; i < l.qty; i++) items.push({ size: m[2], frucht: /^FRUCHT$/i.test(m[1]) });
+      } else if (/^ELI-GESCHENKBOX$/i.test(l.sku)) {
+        gb += l.qty;
+        for (var j = 0; j < l.qty; j++) items.push({ size: 'gb', frucht: false });
+      } else known = false;
+    });
+    var addr = shippingSection();
+    var blocks = addr ? addr.querySelectorAll(':scope > div') : [];
+    var al = leafTexts(blocks[blocks.length - 1]).filter(function (t) { return !/^Adresse\b/i.test(t); });
+    var country = al.length ? al[al.length - 1] : '';
+    var tags = leafTexts(section('Tags')).map(function (t) { return t.toLowerCase(); });
+    var tagKlein = tags.some(function (t) { return t === 'kleinpaket' || /^kp\d/.test(t); });
+    var tagPaket = tags.some(function (t) { return t === 'paket' || /^p\d/.test(t); });
+    var tagAk = tags.indexOf('adventskalender') !== -1;
+    var klein = !tagPaket && !tagAk && (tagKlein || (!gb && country === 'Deutschland' && fitsKlein(c['06'], c['12'], c['24'], c['48'])));
+    if (!known || tagAk || klein || !items.length) { if (bar) bar.remove(); return; }
+    var num = paketBox(items);
+    var parts = [];
+    ['48', '24', '12', '06'].forEach(function (k) { if (c[k]) parts.push(c[k] + '× ' + (k === '06' ? '6' : k) + 'er'); });
+    if (gb) parts.push(gb + '× Geschenkbox');
+    var text = 'PAKET: ' + parts.join(' + ') + ' →';
+    var key = text + '|' + num;
+    if (bar && bar.dataset.key === key) return;
+    if (bar) bar.remove();
+    bar = document.createElement('div');
+    bar.className = 'eli-pkarton';
+    bar.dataset.key = key;
+    Object.assign(bar.style, {
+      display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px',
+      background: '#ffffff', color: '#0f172a', padding: '7px 16px', borderRadius: '10px',
+      margin: '0 0 12px 0', border: '3px solid #0f172a'
+    });
+    var left = document.createElement('span');
+    var pb = wBadge('#0f172a', '#ffffff');
+    pb.textContent = 'P';
+    left.appendChild(pb);
+    left.appendChild(document.createTextNode(text));
+    Object.assign(left.style, { fontWeight: '800', fontSize: '17px', lineHeight: '1.2' });
+    var sq = document.createElement('span');
+    Object.assign(sq.style, { display: 'flex', alignItems: 'center', gap: '10px', background: '#0f172a', color: '#ffffff', borderRadius: '8px', padding: '3px 12px', border: '2px solid #0f172a' });
+    var lab = document.createElement('span');
+    lab.textContent = 'PAKET-VERSANDKARTON';
+    Object.assign(lab.style, { fontWeight: '800', fontSize: '12px', letterSpacing: '0.5px' });
+    var nn = document.createElement('span');
+    nn.textContent = String(num);
+    Object.assign(nn.style, { fontWeight: '800', fontSize: num === 'EXTRA' ? '20px' : '28px', lineHeight: '1' });
+    sq.appendChild(lab); sq.appendChild(nn);
+    if (num !== 'EXTRA') {
+      var bd = PK_BOX[num];
+      var dm = document.createElement('span');
+      dm.textContent = bd[0] + ' × ' + bd[1] + ' × ' + bd[2] + ' cm';
+      Object.assign(dm.style, { fontWeight: '700', fontSize: '12px', opacity: '0.85' });
+      sq.appendChild(dm);
+    }
+    bar.appendChild(left); bar.appendChild(sq);
+    main.insertBefore(bar, main.firstChild);
+  }
+
+  function paintAddressName() {
+    var addr = shippingSection();
+    if (!addr) return;
+    var blocks = addr.querySelectorAll(':scope > div');
+    var last = blocks[blocks.length - 1];
+    if (!last) return;
+    var spans = Array.prototype.slice.call(last.querySelectorAll('span'));
+    var nameEl = null;
+    for (var i = 0; i < spans.length; i++) {
+      var e = spans[i];
+      if (e.children.length === 0 && e.textContent.trim() && e.nextElementSibling && e.nextElementSibling.tagName === 'BR') { nameEl = e; break; }
+    }
+    if (!nameEl || nameEl.dataset.eliName === '1') return;
+    nameEl.dataset.eliName = '1';
+    Object.assign(nameEl.style, { display: 'inline-block', background: '#facc15', color: '#111111', fontWeight: '800', fontSize: '18px', lineHeight: '1.25', padding: '3px 10px', borderRadius: '6px', border: '2px solid #111111', margin: '2px 0 4px 0' });
+  }
+
   function paintMehrfachBar() {
     var page = document.querySelector('s-internal-page');
     var main = page && page.querySelector(':scope > div:not([slot])');
@@ -466,8 +630,8 @@
     if (!main) return;
     var nb = main.querySelector(':scope > .eli-note');
     var order = (nb && nb.dataset.stop === '1')
-      ? ['eli-note', 'eli-total', 'eli-mehrfach', 'eli-karton', 'eli-gift', 'eli-zoll', 'eli-kukus']
-      : ['eli-total', 'eli-mehrfach', 'eli-karton', 'eli-gift', 'eli-note', 'eli-zoll', 'eli-kukus'];
+      ? ['eli-note', 'eli-total', 'eli-mehrfach', 'eli-karton', 'eli-pkarton', 'eli-gift', 'eli-zoll', 'eli-kukus']
+      : ['eli-total', 'eli-mehrfach', 'eli-karton', 'eli-pkarton', 'eli-gift', 'eli-note', 'eli-zoll', 'eli-kukus'];
     var desired = order.map(function (c) { return main.querySelector(':scope > .' + c); })
       .filter(Boolean);
     var current = Array.prototype.slice.call(main.children, 0, desired.length);
@@ -524,7 +688,7 @@
 
   function run() {
     if (!isOrderPage()) {
-      document.querySelectorAll('.eli-zoll, .eli-kukus, .eli-total, .eli-note, .eli-size, .eli-gift, .eli-giftrow, .eli-karton, .eli-mehrfach').forEach(function (b) { b.remove(); });
+      document.querySelectorAll('.eli-zoll, .eli-kukus, .eli-total, .eli-note, .eli-size, .eli-gift, .eli-giftrow, .eli-karton, .eli-pkarton, .eli-mehrfach').forEach(function (b) { b.remove(); });
       if (isListPage()) paintListInfo();
       else document.querySelectorAll('.eli-list').forEach(function (b) { b.remove(); });
       return;
@@ -538,6 +702,8 @@
     paintSizes();
     paintGiftBanner();
     paintKartonBar();
+    paintPaketBar();
+    paintAddressName();
     paintMehrfachBar();
     arrangeBars();
   }
