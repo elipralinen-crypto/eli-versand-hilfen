@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ELI Pralinen - Versand-Hilfen in Shopify-Bestellungen
 // @namespace    https://eli-pralinen.de
-// @version      1.11.0
+// @version      1.11.1
 // @description  Versand-Hilfen: Mengenfarben, Zoll-, Kukus-, Notiz-, Gratis-Praline-Balken, Set-Farben, Versandkarton-Empfehlung (Kleinpaket und Paket), Lieferadresse-Name hervorgehoben, Hinweisbox in der Bestelluebersicht.
 // @match        https://admin.shopify.com/store/*
 // @run-at       document-idle
@@ -542,17 +542,18 @@
     bar.dataset.key = key;
     Object.assign(bar.style, {
       display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px',
-      background: '#ffffff', color: '#0f172a', padding: '7px 16px', borderRadius: '10px',
-      margin: '0 0 12px 0', border: '3px solid #0f172a'
+      background: '#dbeafe', color: '#1e3a8a', padding: '7px 16px', borderRadius: '10px',
+      margin: '0 0 12px 0', border: '3px solid #1d4ed8'
     });
     var left = document.createElement('span');
     var pb = wBadge('#0f172a', '#ffffff');
     pb.textContent = 'P';
+    Object.assign(pb.style, { color: '#1d4ed8', border: '2px solid #1d4ed8' });
     left.appendChild(pb);
     left.appendChild(document.createTextNode(text));
     Object.assign(left.style, { fontWeight: '800', fontSize: '17px', lineHeight: '1.2' });
     var sq = document.createElement('span');
-    Object.assign(sq.style, { display: 'flex', alignItems: 'center', gap: '10px', background: '#0f172a', color: '#ffffff', borderRadius: '8px', padding: '3px 12px', border: '2px solid #0f172a' });
+    Object.assign(sq.style, { display: 'flex', alignItems: 'center', gap: '10px', background: '#1d4ed8', color: '#ffffff', borderRadius: '8px', padding: '3px 12px', border: '2px solid #1d4ed8' });
     var lab = document.createElement('span');
     lab.textContent = 'PAKET-VERSANDKARTON';
     Object.assign(lab.style, { fontWeight: '800', fontSize: '12px', letterSpacing: '0.5px' });
