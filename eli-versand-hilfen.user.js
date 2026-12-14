@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ELI Pralinen - Versand-Hilfen in Shopify-Bestellungen
 // @namespace    https://eli-pralinen.de
-// @version      1.11.1
+// @version      1.11.2
 // @description  Versand-Hilfen: Mengenfarben, Zoll-, Kukus-, Notiz-, Gratis-Praline-Balken, Set-Farben, Versandkarton-Empfehlung (Kleinpaket und Paket), Lieferadresse-Name hervorgehoben, Hinweisbox in der Bestelluebersicht.
 // @match        https://admin.shopify.com/store/*
 // @run-at       document-idle
@@ -13,11 +13,14 @@
 (function () {
   'use strict';
 
+  // Shopify zeigt die Menge seit Dez. 2026 als Polaris-Tag statt s-chip
+  var QTY_SEL = 's-chip, [class*="_HideWhenPrinting"] .Polaris-Tag';
+
   var COLORS = { 2: ['#1d4ed8', '#ffffff'], 3: ['#dc2626', '#ffffff'] };
   var HIGH = ['#facc15', '#111111']; // ab 4
 
   function paintQuantities() {
-    document.querySelectorAll('s-chip').forEach(function (chip) {
+    document.querySelectorAll(QTY_SEL).forEach(function (chip) {
       var raw = (chip.textContent || '').trim();
       var q = parseInt(raw, 10);
       if (!Number.isInteger(q) || String(q) !== raw) return;
@@ -151,7 +154,7 @@
 
   function totalItems(main) {
     var sum = 0, gift = 0, found = false;
-    Array.prototype.slice.call(main.querySelectorAll('s-chip')).forEach(function (chip) {
+    Array.prototype.slice.call(main.querySelectorAll(QTY_SEL)).forEach(function (chip) {
       var raw = (chip.textContent || '').trim();
       var q = parseInt(raw, 10);
       if (!Number.isInteger(q) || String(q) !== raw) return;
@@ -215,6 +218,13 @@
         var t = (leaves[i].textContent || '').trim();
         if (/^ELI-.+-(06|12|24|48)$/.test(t)) { sku = t; break; }
       }
+      if (!sku) { // Fallback: Variante (z. B. "12er"), falls Shopify die SKU nicht anzeigt
+        var vtags = row.querySelectorAll('.Polaris-Tag, s-chip');
+        for (var j = 0; j < vtags.length; j++) {
+          var vm = /^(6|12|24|48)er\b/.exec((vtags[j].textContent || '').trim());
+          if (vm) { sku = 'X-' + ('0' + vm[1]).slice(-2); break; }
+        }
+      }
       var heading = link.closest('s-internal-heading');
       var badge = row.querySelector('.eli-size');
       var info = sku ? SIZES[sku.slice(-2)] : null;
@@ -271,7 +281,7 @@
 
   function orderLines(main) {
     var out = [];
-    Array.prototype.slice.call(main.querySelectorAll('s-chip')).forEach(function (chip) {
+    Array.prototype.slice.call(main.querySelectorAll(QTY_SEL)).forEach(function (chip) {
       var raw = (chip.textContent || '').trim();
       var q = parseInt(raw, 10);
       if (!Number.isInteger(q) || String(q) !== raw) return;
@@ -288,6 +298,16 @@
         var t = (pp.textContent || '').trim();
         if (!sku && /^ELI-[A-Z0-9-]+$/i.test(t)) sku = t;
       });
+      if (!sku) { // Fallback ohne sichtbare SKU: aus Titel und Variante ableiten
+        if (/geschenkbox/i.test(title)) sku = 'ELI-GESCHENKBOX';
+        else {
+          var vt = Array.prototype.slice.call(row.querySelectorAll('.Polaris-Tag, s-chip'))
+            .map(function (e) { return (e.textContent || '').trim(); })
+            .filter(function (t) { return /^(6|12|24|48)er\b/.test(t); })[0];
+          var vm = vt && /^(6|12|24|48)er/.exec(vt);
+          if (vm) sku = 'ELI-' + (/^frucht$/i.test(title) ? 'FRUCHT' : 'SET') + '-' + ('0' + vm[1]).slice(-2);
+        }
+      }
       out.push({ row: row, qty: q, title: title, sku: sku, gift: /gratis/i.test(title) || /GRATIS/i.test(sku) });
     });
     return out;
