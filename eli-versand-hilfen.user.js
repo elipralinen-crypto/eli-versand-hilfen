@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ELI Pralinen - Versand-Hilfen in Shopify-Bestellungen
 // @namespace    https://eli-pralinen.de
-// @version      1.11.2
+// @version      1.11.3
 // @description  Versand-Hilfen: Mengenfarben, Zoll-, Kukus-, Notiz-, Gratis-Praline-Balken, Set-Farben, Versandkarton-Empfehlung (Kleinpaket und Paket), Lieferadresse-Name hervorgehoben, Hinweisbox in der Bestelluebersicht.
 // @match        https://admin.shopify.com/store/*
 // @run-at       document-idle
@@ -15,6 +15,16 @@
 
   // Shopify zeigt die Menge seit Dez. 2026 als Polaris-Tag statt s-chip
   var QTY_SEL = 's-chip, [class*="_HideWhenPrinting"] .Polaris-Tag';
+
+  // Shopify verschachtelt _FocusContainer: nur eigene Badges der Zeile anfassen,
+  // sonst entfernt die äußere Zeile das Badge der inneren -> Endlosschleife (Flackern)
+  function ownBadge(row, sel) {
+    var list = row.querySelectorAll(sel);
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].closest('[class*="_FocusContainer"]') === row) return list[i];
+    }
+    return null;
+  }
 
   var COLORS = { 2: ['#1d4ed8', '#ffffff'], 3: ['#dc2626', '#ffffff'] };
   var HIGH = ['#facc15', '#111111']; // ab 4
@@ -226,7 +236,7 @@
         }
       }
       var heading = link.closest('s-internal-heading');
-      var badge = row.querySelector('.eli-size');
+      var badge = ownBadge(row, '.eli-size');
       var info = sku ? SIZES[sku.slice(-2)] : null;
       if (!info || !heading) { if (badge) badge.remove(); return; }
       var deluxe = /deluxe/i.test(link.textContent || '');
@@ -329,7 +339,7 @@
 
     document.querySelectorAll('[class*="_FocusContainer"]').forEach(function (row) {
       var isGift = show && gifts.some(function (g) { return g.row === row; });
-      var tag = row.querySelector('.eli-giftrow');
+      var tag = ownBadge(row, '.eli-giftrow');
       if (!isGift) {
         if (tag) tag.remove();
         if (row.dataset.eliGift) { row.style.background = ''; row.style.outline = ''; delete row.dataset.eliGift; }
