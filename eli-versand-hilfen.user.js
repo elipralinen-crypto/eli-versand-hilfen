@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ELI Pralinen - Versand-Hilfen in Shopify-Bestellungen
 // @namespace    https://eli-pralinen.de
-// @version      1.11.3
+// @version      1.11.4
 // @description  Versand-Hilfen: Mengenfarben, Zoll-, Kukus-, Notiz-, Gratis-Praline-Balken, Set-Farben, Versandkarton-Empfehlung (Kleinpaket und Paket), Lieferadresse-Name hervorgehoben, Hinweisbox in der Bestelluebersicht.
 // @match        https://admin.shopify.com/store/*
 // @run-at       document-idle
@@ -235,6 +235,9 @@
           if (vm) { sku = 'X-' + ('0' + vm[1]).slice(-2); break; }
         }
       }
+      // Fix 1.11.4: Aeussere _FocusContainer-Zeilen finden den Link der inneren Zeile.
+      // Sie duerfen kein Badge anlegen, sonst entsteht pro Durchlauf ein neues Badge (Endlosschleife).
+      if (link.closest('[class*="_FocusContainer"]') !== row) return;
       var heading = link.closest('s-internal-heading');
       var badge = ownBadge(row, '.eli-size');
       var info = sku ? SIZES[sku.slice(-2)] : null;
